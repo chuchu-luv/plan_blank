@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>주요업무계획 키워드 빈칸 퀴즈</title>
+<style>
+  body{background:#E8E5FB;font-family:'Noto Sans KR',system-ui,Segoe UI,Roboto,'Malgun Gothic',sans-serif;
+       text-align:center;margin:0;padding:28px}
+  h1{margin:0 0 14px}
+  #q{font-size:22px;font-weight:700;margin:18px 0}
+  input{padding:10px 12px;font-size:16px;border:1px solid #aaa;border-radius:8px;min-width:280px}
+  button{padding:10px 16px;margin:6px;border:0;border-radius:10px;background:#C1B8FD;cursor:pointer}
+  button:hover{opacity:.9}
+  #status{margin-top:12px;font-weight:700}
+  #full{margin-top:6px;color:#444}
+  #bar{margin:6px 0 14px;color:#333}
+</style>
+</head>
+<body>
+<h1>주요업무계획 외우자</h1>
+
+<div id="bar">진행: <span id="prog">1</span> / <span id="total">20</span></div>
+<p id="q"></p>
+
+<input id="ans" type="text" placeholder="정답 입력">
+<br>
+<button id="checkBtn">채점</button>
+<button id="revealBtn">정답 보기</button>
+<br>
+<button id="prevBtn">← 이전</button>
+<button id="nextBtn">다음 →</button>
+<button id="reshuffleBtn">다시 섞기</button>
+
+<p id="status"></p>
+<p id="full"></p>
+
+<script>
+// 대주제별 카드 묶음: text는 원문, blanks는 '빈칸 후보' (원문에 실제로 있는 형태 위주)
+const groups = [
+  [ {text:"1. 배움이 즐거운 행복교육", blanks:["배움","즐거운","행복교육"]},
+    {text:"1-1 학생 주도성을 키우는 맞춤형 교육과정", blanks:["학생","주도성","맞춤형"]},
+    {text:"1-2 삶과 배움의 기초를 다지는 참학력", blanks:["삶","배움","참학력"]},
+    {text:"1-3 배움으로 연결·확장되는 교육공동체", blanks:["배움","연결 확장되는","교육공동체"]} ],
+
+  [ {text:"2. 모두에게 특별한 미래교육", blanks:["모두에게","특별한","미래교육"]},
+    {text:"2-1 미래를 살아갈 힘을 키우는 창의·융합교육 활성화", blanks:["미래를","살아갈","힘","창의 융합교육","활성화"]},
+    {text:"2-2 내가 만드는 나의 미래 진로·진학·직업교육", blanks:["미래","진로", "진학", "직업교육"]},
+    {text:"2-3 변화와 혁신의 미래형 학교", blanks:["변화","혁신","미래형 학교"]} ],
+
+  [ {text:"3. 포용하며 함께하는 시민교육", blanks:["포용하며","함께하는","시민교육"]},
+    {text:"3-1 참여와 자치의 민주시민교육", blanks:["참여","자치","민주시민교육"]},
+    {text:"3-2 공존의 가치를 실현하는 세계시민교육", blanks:["공존","가치","세계시민교육"]},
+    {text:"3-3 지속가능한 미래를 위한 생태시민교육", blanks:["지속가능한","미래를","생태시민교육"]} ],
+
+  [ {text:"4. 안전하고 든든한 책임교육", blanks:["안전","든든한","책임교육"]},
+    {text:"4-1 한 명의 아이도 포기하지 않는 교육복지", blanks:["한 명","포기하지 않는","교육복지"]},
+    {text:"4-2 건강하고 안전한 학교", blanks:["건강하고","안전한","학교"]},
+    {text:"4-3 교육활동 중심의 학교문화 조성", blanks:["교육활동","학교문화","조성"]} ],
+
+  [ {text:"5. 소통하며 협력하는 지원행정", blanks:["소통하며","협력하는","지원행정"]},
+    {text:"5-1 참여와 소통의 적극행정", blanks:["참여","소통","적극행정"]},
+    {text:"5-2 청렴과 신뢰의 책임행정", blanks:["청렴","신뢰","책임행정"]},
+    {text:"5-3 교육활동 중심의 지원행정", blanks:["교육활동","지원행정"]} ]
+];
+
+// 유틸: 배열 섞기
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; }
+
+// 학습 세션 상태
+let cards = [];
+let idx = 0;
+let currentBlank = "";
+let displayText = "";
+
+// 정답 비교: 공백/하이픈/점(·) 제거 + 조사(을/를/은/는/이/가/의/에/에서/으로/로/와/과/도/에게/께/까지/부터) 제거 허용
+function normalize(s){
+  return (s||"").toString().toLowerCase()
+    .replace(/[ \t\r\n\u00A0\-_.·]/g,""); // 공백/기호 제거
+}
+function stripJosa(s){
+  const josa = ["에서","으로","에게","까지","부터","께","와","과","을","를","은","는","이","가","의","에","로","도"];
+  for(const j of josa){
+    if(s.endsWith(j)) return s.slice(0, s.length - j.length);
+  }
+  return s;
+}
+function isCorrect(input, gold){
+  const a = normalize(input);
+  const b = normalize(gold);
+  return a===b || a===normalize(stripJosa(gold));
+}
+
+// 카드 표시
+function show(){
+  const total = cards.length;
+  document.getElementById('prog').textContent = (idx+1);
+  document.getElementById('total').textContent = total;
+
+  const c = cards[idx];
+  // 빈칸 후보 중 하나 무작위 선택
+  currentBlank = c.blanks[Math.floor(Math.random()*c.blanks.length)];
+  // 첫 번째만 빈칸 처리
+  const re = new RegExp(currentBlank.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')); // 특수문자 이스케이프
+  displayText = c.text.replace(re, "____");
+
+  document.getElementById('q').textContent = displayText;
+  document.getElementById('ans').value = "";
+  document.getElementById('status').textContent = "";
+  document.getElementById('full').textContent = "";
+  document.getElementById('ans').focus();
+}
+
+// 채점
+function check(){
+  const val = document.getElementById('ans').value.trim();
+  if(isCorrect(val, currentBlank)){
+    document.getElementById('status').textContent = "정답!";
+    setTimeout(next, 2000);   // 2초 뒤 자동 다음
+  } else {
+    document.getElementById('status').textContent = "아쉬워요. 다시 시도해 보세요.";
+  }
+}
+function reveal(){
+  document.getElementById('full').textContent = "정답: " + currentBlank + "  |  전체 문장: " + cards[idx].text;
+}
+function prev(){ idx = (idx-1+cards.length)%cards.length; show(); }
+function next(){ idx = (idx+1)%cards.length; show(); }
+function reshuffle(){
+  idx = 0;
+  cards = shuffle(groups.slice()).flat(); // 대주제 블록 랜덤 후 납작하게
+  show();
+}
+
+// 이벤트
+document.getElementById('checkBtn').addEventListener('click', check);
+document.getElementById('revealBtn').addEventListener('click', reveal);
+document.getElementById('prevBtn').addEventListener('click', prev);
+document.getElementById('nextBtn').addEventListener('click', next);
+document.getElementById('reshuffleBtn').addEventListener('click', reshuffle);
+document.getElementById('ans').addEventListener('keydown', e => { if(e.key==="Enter") check(); });
+
+// 시작: 대주제 섞고 1장 표시
+reshuffle();
+</script>
+</body>
+</html>
